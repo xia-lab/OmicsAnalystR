@@ -209,15 +209,22 @@ PerformEnrichAnalysis <- function(file.nm, fun.type, ora.vec,type,ifNet=F){
   # now, clean up result, synchronize with hit.query
   res.mat <- res.mat[hit.num>0,,drop = F];
   hits.query <- hits.query[hit.num>0];
+  # the p-values as numbers: res.mat is text from its third column on (Hits is "h/N"), and text is ordered and compared as text ("1e-20" <= "0.05" is FALSE: the strongest sets were left out)
+  pv.num <- raw.pvals[hit.num>0];
+  # the sets the query reached at all: what this test ranked, of which the listing below keeps the ones that pass
+  n.tested <- nrow(res.mat);
+  res.listed <- NULL; hits.listed <- NULL;
   
   if(nrow(res.mat)> 1){
     # order by p value
-    ord.inx<-order(res.mat[,4]);
+    ord.inx<-order(pv.num);
     res.mat <- res.mat[ord.inx,]
   #  res.mat <- signif(res.mat[ord.inx,],3);
     hits.query <- hits.query[ord.inx];
+    pv.num <- pv.num[ord.inx];
     
-    imp.inx <- res.mat[,4] <= 0.05;
+    imp.inx <- pv.num <= 0.05;
+    imp.inx[is.na(imp.inx)] <- FALSE;
     if(sum(imp.inx) < 10){ # too little left, give the top ones
       topn <- ifelse(nrow(res.mat) > 10, 10, nrow(res.mat));
       res.mat <- res.mat[1:topn,];
@@ -225,6 +232,8 @@ PerformEnrichAnalysis <- function(file.nm, fun.type, ora.vec,type,ifNet=F){
     }else{
       res.mat <- res.mat[imp.inx,];
       hits.query <- hits.query[imp.inx];
+      # the whole listing, kept before the cap below: the cap is what the page and its json hold, not the result, and whoever counts the sets that pass a cutoff reads this
+      res.listed <- res.mat; hits.listed <- hits.query;
       if(sum(imp.inx) > 120){
         # now, clean up result, synchronize with hit.query
         res.mat <- res.mat[1:120,];
@@ -232,9 +241,11 @@ PerformEnrichAnalysis <- function(file.nm, fun.type, ora.vec,type,ifNet=F){
       }
     }
   }
+  if(is.null(res.listed)){ res.listed <- res.mat; hits.listed <- hits.query; }
   
   #get gene symbols
   resTable <- data.frame(Pathway=rownames(res.mat), res.mat);
+  resTable.all <- data.frame(Pathway=rownames(res.listed), res.listed);
   current.msg <<- "Functional enrichment analysis was completed";
   if(!grepl("pathway",file.nm )){
   # write json
@@ -252,7 +263,9 @@ PerformEnrichAnalysis <- function(file.nm, fun.type, ora.vec,type,ifNet=F){
     fun.ids = fun.ids,
     fun.pval = fun.pval,
     fun.padj = fun.padj,
-    hit.num = hit.num
+    hit.num = hit.num,
+    n.tested = n.tested,
+    n.listed = nrow(resTable.all)
   );
   json.mat <- toJSON(json.res);
   json.nm <- paste(file.nm, ".json", sep="");
@@ -260,9 +273,9 @@ PerformEnrichAnalysis <- function(file.nm, fun.type, ora.vec,type,ifNet=F){
   cat(json.mat);
   sink();
  }
-  # write csv
+  # write csv: the whole listing, not the 120 sets the page and its json hold (whoever reads the file to count the sets that pass a cutoff would read 120 for any larger result)
   csv.nm <- paste(file.nm, ".csv", sep="");
-  fast.write.csv(resTable, file=csv.nm, row.names=F);
+  fast.write.csv(resTable.all, file=csv.nm, row.names=F);
   #record table for report
   infoSet <- readSet(infoSet, "infoSet");
   infoSet$imgSet$enrTables[[type]] <- list()
@@ -270,6 +283,10 @@ PerformEnrichAnalysis <- function(file.nm, fun.type, ora.vec,type,ifNet=F){
   infoSet$imgSet$enrTables[[type]]$library <- fun.type
   infoSet$imgSet$enrTables[[type]]$algo <- "Overrepresentation Analysis"
   infoSet$imgSet$enrTables[[type]]$hits.query <- hits.query
+  # the listing before the page's cap of 120 sets, and how many sets were ranked: table / hits.query are what the page shows
+  infoSet$imgSet$enrTables[[type]]$table.all <- resTable.all
+  infoSet$imgSet$enrTables[[type]]$hits.query.all <- hits.listed
+  infoSet$imgSet$enrTables[[type]]$n.tested <- n.tested
   infoSet$imgSet$enrTables[[type]]$current.geneset <- current.geneset
   saveSet(infoSet);
   
@@ -441,6 +458,9 @@ SaveSingleOmicsEnr <- function(file.nm,res.mat){
   # one set with a hit is a result too: without drop=FALSE the one row became a vector and the function stopped
   res.mat <- res.mat[inx,,drop=FALSE];
   hits.query <- hits.query[inx];
+  # the sets the query reached at all: what this test ranked, of which the listing below keeps the ones that pass
+  n.tested <- nrow(res.mat);
+  res.listed <- NULL; hits.listed <- NULL;
   if(nrow(res.mat)> 1){
     # order by p value
     ord.inx<-order(res.mat[,4]);
@@ -455,6 +475,8 @@ SaveSingleOmicsEnr <- function(file.nm,res.mat){
     }else{
       res.mat <- res.mat[imp.inx,];
       hits.query <- hits.query[imp.inx];
+      # the whole listing, kept before the cap below (the page and its json hold the cap, the result file the listing)
+      res.listed <- res.mat; hits.listed <- hits.query;
       if(sum(imp.inx) > 120){
         # now, clean up result, synchronize with hit.query
         res.mat <- res.mat[1:120,];
@@ -462,9 +484,11 @@ SaveSingleOmicsEnr <- function(file.nm,res.mat){
       }
     }
   }
+  if(is.null(res.listed)){ res.listed <- res.mat; hits.listed <- hits.query; }
   
   #get gene symbols
   resTable <- data.frame(Pathway=rownames(res.mat), res.mat);
+  resTable.all <- data.frame(Pathway=rownames(res.listed), res.listed);
   current.msg <<- "Functional enrichment analysis was completed";
   
   # write json
@@ -483,7 +507,9 @@ SaveSingleOmicsEnr <- function(file.nm,res.mat){
     fun.ids = fun.ids,
     fun.pval = fun.pval,
     fun.padj = fun.padj,
-    hit.num = hit.num
+    hit.num = hit.num,
+    n.tested = n.tested,
+    n.listed = nrow(resTable.all)
   );
   json.mat <- toJSON(json.res);
   json.nm <- paste(file.nm, ".json", sep="");
@@ -491,11 +517,12 @@ SaveSingleOmicsEnr <- function(file.nm,res.mat){
   sink(json.nm)
   cat(json.mat);
   sink();
-  hitss = lapply(hits.query, function(x){paste(x, collapse=" ")})
+  # the result file is the whole listing, not the 120 sets the page and its json hold
+  hitss = lapply(hits.listed, function(x){paste(x, collapse=" ")})
   hitss = unlist(hitss)
-  resTable$Features = hitss
+  resTable.all$Features = hitss
   csv.nm <- paste(file.nm, ".csv", sep="");
-  fast.write.csv(resTable, file=csv.nm, row.names=F);
+  fast.write.csv(resTable.all, file=csv.nm, row.names=F);
 }
 
 InitEnrichmentNetwork <- function(file.nm, fun.type,type){
