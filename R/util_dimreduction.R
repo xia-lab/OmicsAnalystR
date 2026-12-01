@@ -173,6 +173,11 @@ reduce.dimension <- function(reductionOpt, diabloMeta="", diabloPar=0.2, ncomps=
   # through this map (.OaLayerLabel) instead of the raw type.
   reductionSet$layer.labels <- layer.labels;
 
+  # What DIABLO's own run says about its cross-validation (and the loading plot): kept here and put into the method's record AFTER the record is made fresh below. It was assigned
+  # into reductionSet[["diablo"]] and then lost when that element was reset to list(), so GetDiabloBerStatus() answered "failed" for a cross-validation that had run, and the
+  # error-rate table never reached the record the Dashboard's table reads.
+  diablo.keep <- list()
+
   if(reductionOpt == "mcia") {
 
     mcoin <- run.mcia(data.list, cia.nf=ncomps)
@@ -423,6 +428,7 @@ reduce.dimension <- function(reductionOpt, diabloMeta="", diabloPar=0.2, ncomps=
             ber_img <- NULL
             opt.comp <- NULL
             ber_table <- NULL
+            ber_error <- NULL   # R's own words when the cross-validation fails, kept for the page that says so
             tryCatch({
               if (diablo.meta.type == "disc" && run_cv) {
                 # Limit ncomp for perf to avoid zero-variance in folds (same as MicrobiomeAnalyst)
@@ -435,7 +441,13 @@ reduce.dimension <- function(reductionOpt, diabloMeta="", diabloPar=0.2, ncomps=
                 if (!is.null(res_perf$keepA)) {
                   res_perf$keepA <- lapply(res_perf$keepA, function(k) k[seq_len(min(length(k), ncomp_perf))])
                 }
-                perf.res <- mixOmics:::perf(res_perf, validation = 'Mfold', folds = 5, nrepeat = 1, dist = 'max.dist', near.zero.var = TRUE)
+                # perf() drops a training fold's near-zero-variance features only when the MODEL carries an `nzv` record (perf.sgccda reads near.zero.var from
+                # !is.null(object$nzv); the near.zero.var argument it was given here was never read). The model is fitted on every sample, where no feature is constant;
+                # a fold leaves a sparse feature (a miRNA with two distinct values, mostly zeros) constant in its training samples, and mixOmics stopped with "There are
+                # features with zero variance in block 'mirna'" - so BER failed on the shipped multi-omics example. The record is set on the copy used for CV only:
+                # the fitted model, its loadings and its scores are untouched.
+                res_perf$nzv <- TRUE
+                perf.res <- mixOmics:::perf(res_perf, validation = 'Mfold', folds = 5, nrepeat = 1, dist = 'max.dist')
                 tmp_ber <- "diablo_berdpi150.png"
                 if (!is.null(perf.res$choice.ncomp)) {
                   opt.comp <- median(perf.res$choice.ncomp$WeightedVote)
@@ -508,6 +520,7 @@ reduce.dimension <- function(reductionOpt, diabloMeta="", diabloPar=0.2, ncomps=
                 }
               }
             }, error = function(e) {
+              ber_error <<- conditionMessage(e)
               message("BER diagnostic failed (non-fatal): ", e$message,
                       "\nNote: Cross-validation performance (BER) may fail due to small sample size ",
                       "or features with zero variance within individual folds. ",
@@ -605,7 +618,7 @@ reduce.dimension <- function(reductionOpt, diabloMeta="", diabloPar=0.2, ncomps=
             return(list(
               pos.xyz = pos.xyz, loading.pos.xyz = loading.pos.xyz, var.exp = var.exp,
               loading.raw = loading.raw, yvar = yvar,
-              ber_img = ber_img, loading_img = loading_img, opt.comp = opt.comp, ber_table = ber_table
+              ber_img = ber_img, loading_img = loading_img, opt.comp = opt.comp, ber_table = ber_table, ber_error = ber_error
             ))
           },
           input_data = rsclient_input,
@@ -631,23 +644,24 @@ reduce.dimension <- function(reductionOpt, diabloMeta="", diabloPar=0.2, ncomps=
       # Register pre-generated BER/Loading images
       if (!is.null(diablo_result$ber_img)) {
         infoSet$imgSet[["diablo_ber"]] <- diablo_result$ber_img
-        reductionSet[["diablo"]]$ber_done <- TRUE
+        diablo.keep$ber_done <- TRUE
       }
       # Why there is (or is not) a BER result, so the UI can say which. "skipped" and
       # "failed" both leave an empty panel but mean different things to the user.
-      reductionSet[["diablo"]]$ber_status <-
+      diablo.keep$ber_status <-
         if (!run_cv) "skipped"
         else if (!is.null(diablo_result$ber_img)) "ok"
         else "failed"
+      diablo.keep$ber_error <- diablo_result$ber_error   # NULL unless the cross-validation ran and failed
       if (!is.null(diablo_result$opt.comp)) {
-        reductionSet[["diablo"]]$opt.ncomp <- diablo_result$opt.comp
+        diablo.keep$opt.ncomp <- diablo_result$opt.comp
       }
       if (!is.null(diablo_result$loading_img)) {
         infoSet$imgSet[["diablo_loading"]] <- diablo_result$loading_img
-        reductionSet[["diablo"]]$loading_done <- TRUE
+        diablo.keep$loading_done <- TRUE
       }
       if (!is.null(diablo_result$ber_table)) {
-        reductionSet[["diablo"]]$ber_table <- diablo_result$ber_table
+        diablo.keep$ber_table <- diablo_result$ber_table
         tryCatch({
           arrow_path <- "diablo_ber_table.arrow"
           df_ber <- diablo_result$ber_table
@@ -711,6 +725,7 @@ reduce.dimension <- function(reductionOpt, diabloMeta="", diabloPar=0.2, ncomps=
   colnames(loading.pos.xyz)[c(1:ncomps)] <- c(paste0("Loading", 1:ncomps))
   # Initialize the list element before assigning properties
   reductionSet[[reductionOpt]] <- list()
+  for (.k in names(diablo.keep)) reductionSet[[reductionOpt]][[.k]] <- diablo.keep[[.k]]
   reductionSet[[reductionOpt]]$pos.xyz <- pos.xyz;
   reductionSet[[reductionOpt]]$loading.pos.xyz <- loading.pos.xyz;
   reductionSet[[reductionOpt]]$var.exp <- var.exp;
