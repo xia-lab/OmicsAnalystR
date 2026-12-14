@@ -69,24 +69,30 @@ ComputePathHeatmapTable <- function(dataSet){
     dat <- dat[, smpl.int.rk];
   }
   
-  # now pearson and euclidean will be the same after scaleing
-  dat.dist <- dist(dat); 
-  
   orig.smpl.nms <- colnames(dat);
   orig.gene.nms <- rownames(dat);
+  
+  # Above the cap the features stay in the p-value order of dat and are not clustered; the samples still are.
+  cluster.features <- nrow(dat) <= .heatmap.max.clust.features;
   
   rest <- t(apply(dat, 1, function(x){as.numeric(cut(x, breaks=30))}));
   # do clustering and save cluster info
   # convert order to rank (score that can used to sort)
+  # now pearson and euclidean will be the same after scaleing
   if(nrow(dat)> 1){
     methods <- c("ward.D", "ave", "single", "complete")
     ranks <- list()
     
+    if(cluster.features){
+      dat.dist <- dist(dat)
+    }
     t.dat.dist <- dist(t(dat))
     
     for (method in methods) {
-      gene.ord <- fastcluster::hclust(dat.dist, method)$order
-      ranks[[paste0("gene.", method, ".rk")]] <- match(orig.gene.nms, orig.gene.nms[gene.ord])
+      if(cluster.features){
+        gene.ord <- fastcluster::hclust(dat.dist, method)$order
+        ranks[[paste0("gene.", method, ".rk")]] <- match(orig.gene.nms, orig.gene.nms[gene.ord])
+      }
       
       smpl.ord <-  fastcluster::hclust(t.dat.dist, method)$order
       ranks[[paste0("smpl.", method, ".rk")]] <- match(orig.smpl.nms, orig.smpl.nms[smpl.ord])
@@ -109,12 +115,16 @@ ComputePathHeatmapTable <- function(dataSet){
   }
   
   gene.cluster <- list(
-    ward = gene.ward.rk,
-    average = gene.ave.rk,
-    single = gene.single.rk,
-    complete = gene.complete.rk,
-    pval = seq.int(c(1:length(gene.ward.rk)))
+    pval = seq_along(orig.gene.nms)
   );
+  if(cluster.features){
+    gene.cluster <- c(list(
+      ward = gene.ward.rk,
+      average = gene.ave.rk,
+      single = gene.single.rk,
+      complete = gene.complete.rk
+    ), gene.cluster);
+  }
   
   sample.cluster <- list(
     ward = smpl.ward.rk,
@@ -216,6 +226,9 @@ ComputePathHeatmapTable <- function(dataSet){
   );
   if(!is.null(heatmap_file)){
     json.res$heatmap.image <- heatmap_file;
+  }
+  if(!cluster.features){
+    json.res[["gene.cluster.note"]] <- .heatmap.cluster.note(length(orig.gene.nms));
   }
 
   return(json.res);
