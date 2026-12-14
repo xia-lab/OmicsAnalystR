@@ -196,9 +196,7 @@ ComputePathHeatmapTable <- function(dataSet){
   hit.inx <- match(gene.id , unname(enrich.nms1));
   lbls <- names(enrich.nms1[hit.inx]);
   
-  # re-order by p-value
-  gene.id <- gene.id[rankPval];
-  lbls <- lbls[rankPval];
+  # gene.id is already in p-value order: it is taken from the rows of dat, which were sorted above
   rownames(rest) <- NULL;
   list_of_lists <- apply(rest, 1, function(x) unname(as.list(x)))
   
