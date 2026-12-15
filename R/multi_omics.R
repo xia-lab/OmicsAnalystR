@@ -411,10 +411,10 @@ PrefilterOmicsByType <- function(dataName){
         int.mat <- .FilterByExpr(int.mat, group = grp)           # edgeR filterByExpr, per group
       } else if(grepl("met", .ot)){
         grp <- tryCatch(.OmicsPrimaryGroup(dataSet), error = function(e) NULL)
-        int.mat <- .Rule80Filter(int.mat, group = grp)           # 80% rule (metabolomics)
+        int.mat <- .Rule80Filter(int.mat, group = grp, min.present = 0.50)  # present in >=50% of the samples of at least one group
       } else if(grepl("prot", .ot)){
         grp <- tryCatch(.OmicsPrimaryGroup(dataSet), error = function(e) NULL)
-        int.mat <- .Rule80Filter(int.mat, group = grp, min.present = 0.70)  # valid-value filter
+        int.mat <- .Rule80Filter(int.mat, group = grp, min.present = 0.50)  # present in >=50% of the samples of at least one group
       } else {
         keep <- rowMeans(!is.finite(int.mat) | int.mat == 0, na.rm = TRUE) <= 0.5
         if(sum(keep) >= 10L) int.mat <- int.mat[keep, , drop = FALSE]
