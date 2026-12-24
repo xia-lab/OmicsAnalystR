@@ -72,13 +72,13 @@ GetUniqueMetaNames <-function(metadata){
       }
     }
   }
-  dat <- try(data.table::fread(fileName, header=TRUE, check.names=FALSE, data.table=FALSE));
+  dat <- try(data.table::fread(fileName, header=TRUE, check.names=FALSE, blank.lines.skip=TRUE, data.table=FALSE));
   rm.inx <- apply(dat,2,function(x){all(is.na(x))});
   dat <- dat[,!rm.inx];
   if(class(dat) == "try-error"){
     #try to use "tr" to remove double return characters
     trFileName <- paste("tr -d \'\\r\' <", fileName);
-    dat <- try(data.table::fread(trFileName, header=TRUE, check.names=FALSE, data.table=FALSE));
+    dat <- try(data.table::fread(trFileName, header=TRUE, check.names=FALSE, blank.lines.skip=TRUE, data.table=FALSE));
     if(class(dat) == "try-error"){
       print("Using slower file reader ...");
       formatStr <- substr(fileName, nchar(fileName)-2, nchar(fileName))
