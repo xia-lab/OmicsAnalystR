@@ -714,16 +714,17 @@ RemoveMissingPercent <- function(dataName="", percent=0.5){
   
   int.mat <-  ov_qs_read(dataSet$data.annotated.path);
   good.inx1 <- apply(is.na(int.mat), 1, sum)/ncol(int.mat) < percent; # check less than 50% NA for each feature
-  good.inx2 <- apply(R.utils:::isZero(int.mat), 1, sum)/ncol(int.mat) < percent; # check less than 50% 0 for each feature
+  good.inx2 <- apply(!is.na(int.mat) & R.utils:::isZero(int.mat), 1, sum)/ncol(int.mat) < percent; # check less than 50% 0 for each feature
   
-  dataSet$data.annotated <- as.data.frame(int.mat[good.inx1, , drop=FALSE]);
-  dataSet$data.annotated <- as.data.frame(int.mat[good.inx2, , drop=FALSE]);
+  good.inx <- good.inx1 & good.inx2
+  good.inx[is.na(good.inx)] <- FALSE
   
-  good.inx1 <- good.inx1[!is.na(good.inx1)]
-  good.inx2 <- good.inx2[!is.na(good.inx2)]
+  dataSet$data.annotated <- as.data.frame(int.mat[good.inx, , drop=FALSE]);
+  # read and cleared by the ImputeMissingVar() that follows
+  dataSet$data.kept <- rownames(int.mat)[good.inx];
   
-  if(sum(!good.inx1) > 0 || sum(!good.inx2) > 0){
-    msg.vec <<- paste(sum(!good.inx1) + sum(!good.inx2), " variables were removed for containing missing values over threshold", round(100*percent, 2), "percent.");
+  if(sum(!good.inx) > 0){
+    msg.vec <<- paste(sum(!good.inx), " variables were removed for containing missing values over threshold", round(100*percent, 2), "percent.");
   }
   
   RegisterData(dataSet);
@@ -735,6 +736,11 @@ ImputeMissingVar <- function(dataName="", method="min"){
   # get parameters
   dataSet <- readDataset(dataName);
   int.mat <- ov_qs_read(dataSet$data.annotated.path);
+  # keep the features RemoveMissingPercent() kept; used once, so a later run without it starts from the whole table
+  if(!is.null(dataSet$data.kept)){
+    int.mat <- int.mat[rownames(int.mat) %in% dataSet$data.kept, , drop=FALSE];
+    dataSet$data.kept <- NULL;
+  }
   new.mat <- NULL;
   msg.vec <- "";
   
@@ -744,7 +750,7 @@ ImputeMissingVar <- function(dataName="", method="min"){
   } else {
     if(method=="exclude"){
       good.inx<-apply(is.na(int.mat), 1, sum)==0
-      new.mat<-int.mat[,good.inx, drop=FALSE];
+      new.mat<-int.mat[good.inx, , drop=FALSE];
       msg.vec <<- c(msg.vec ,"Variables with missing values were excluded.");
       
     }else if(method=="min"){
@@ -773,13 +779,14 @@ ImputeMissingVar <- function(dataName="", method="min"){
       msg.vec <<- c(msg.vec,"Missing variables were replaced with the median for each feature column.");
     }else{
       if(method == "knn_var"){
-        new.mat<-t(impute::impute.knn(int.mat)$data);
+        new.mat<-impute::impute.knn(data.matrix(int.mat))$data;
       }else if(method == "knn_smp"){
-        new.mat<-impute::impute.knn(data.matrix(t(int.mat)))$data;
+        new.mat<-t(impute::impute.knn(data.matrix(t(int.mat)))$data);
       }else{
         if(method == "bpca"){
           new.mat<-pcaMethods::pca(int.mat, nPcs =5, method="bpca", center=T)@completeObs;
         }else if(method == "ppca"){
+          set.seed(123); # ppca starts from random values
           new.mat<-pcaMethods::pca(int.mat, nPcs =5, method="ppca", center=T)@completeObs;
         }else if(method == "svdImpute"){
           new.mat<-pcaMethods::pca(int.mat, nPcs =5, method="svdImpute", center=T)@completeObs;
