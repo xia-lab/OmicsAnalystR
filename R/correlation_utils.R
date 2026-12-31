@@ -1001,7 +1001,7 @@ PlotDegreeHistogram <- function(imgNm, netNm = "NA", dpi=150, format="png"){
       graph <- input_data$graph
       G.degrees <- igraph::degree(graph)
       G.degree.histogram <- as.data.frame(table(G.degrees))
-      G.degree.histogram[,1] <- as.numeric(G.degree.histogram[,1])
+      G.degree.histogram[,1] <- as.numeric(as.character(G.degree.histogram[,1]))
       return(list(success = 1, hist = G.degree.histogram))
     }
     res <- tryCatch({
@@ -1083,7 +1083,7 @@ PlotBetweennessHistogram <- function(imgNm, netNm = "NA", dpi=150, format="png")
       graph <- input_data$graph
       G.degrees <- igraph::betweenness(graph)
       G.degree.histogram <- as.data.frame(table(G.degrees))
-      G.degree.histogram[,1] <- as.numeric(G.degree.histogram[,1])
+      G.degree.histogram[,1] <- as.numeric(as.character(G.degree.histogram[,1]))
       return(list(success = 1, hist = G.degree.histogram))
     }
     res <- tryCatch({
