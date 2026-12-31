@@ -124,6 +124,44 @@ ScaleDataWrapper <-function (nm, scaleNorm){
   NormalizingDataOmics(mat, "NA", "NA", scaleNorm)
 }
 
+# The harmonization steps rewrite data.proc, so each one keeps the table it was given in dataSet$stepInputs and reads that when it is run again.
+# Running a step again drops what it and the later steps produced. dataSet$stepOutput is the data.proc the last step wrote: if data.proc differs
+# from it, the data were uploaded, annotated or processed elsewhere since, and that is the new input. Removing samples only subsets the kept tables.
+.omics.harm.steps <- c("prefilter", "normalize", "select")
+
+.OmicsStepInput <- function(dataSet, step){
+  cur <- dataSet$data.proc
+  if(is.null(cur)) return(dataSet)
+  inputs <- dataSet$stepInputs
+  out <- dataSet$stepOutput
+  if(!is.null(inputs) && !identical(cur, out)){
+    smpls <- colnames(cur)
+    if(!is.null(smpls) && all(smpls %in% colnames(out)) && identical(out[, smpls, drop=FALSE], cur)){
+      inputs <- lapply(inputs, function(x) x[, smpls, drop=FALSE])
+    }else{
+      inputs <- NULL
+    }
+  }
+  from <- match(step, .omics.harm.steps)
+  dropped <- .omics.harm.steps[from:length(.omics.harm.steps)]
+  # this step's own input, or else the input of the earliest later step already run
+  kept <- intersect(dropped, names(inputs))
+  if(length(kept) > 0L){
+    cur <- inputs[[kept[1]]]
+    if("normalize" %in% kept) dataSet$normInfo <- dataSet$inputState <- NULL
+  }
+  inputs <- inputs[setdiff(names(inputs), dropped)]
+  inputs[[step]] <- cur
+  dataSet$stepInputs <- inputs
+  dataSet$data.proc <- cur
+  dataSet
+}
+
+.OmicsStepDone <- function(dataSet){
+  dataSet$stepOutput <- dataSet$data.proc
+  dataSet
+}
+
 # Per-dataset normalization for multi-omics harmonization. Reads data.proc and writes
 # data.proc, so it composes with the surrounding filter steps. `opt`: "auto" resolves a
 # per-layer plan from the layer's data STATE and omics TYPE, or an explicit
@@ -141,7 +179,7 @@ NormalizeDataMultiOmics <- function(nm, opt = "auto"){
   }
   if(length(sel.nms) == 0L) return(0);
   for(i in 1:length(sel.nms)){
-    dataSet <- readDataset(sel.nms[i])
+    dataSet <- .OmicsStepInput(readDataset(sel.nms[i]), "normalize")
     mat <- dataSet$data.proc
     if(is.null(mat)) next
     type <- tryCatch(dataSet$type, error = function(e) "")
@@ -174,6 +212,7 @@ NormalizeDataMultiOmics <- function(nm, opt = "auto"){
       }
     }
     dataSet$normInfo <- tag
+    dataSet <- .OmicsStepDone(dataSet)
     message("[NormalizeDataMultiOmics] ", sel.nms[i], " (", type, ") state=", dataSet$inputState, " -> ", tag)
     RegisterData(dataSet)
   }
@@ -390,7 +429,7 @@ PrefilterOmicsByType <- function(dataName){
   }
   if (length(sel.nms) == 0L) { AddErrMsg("No active dataset available to pre-filter."); return(0); }
   for(i in 1:length(sel.nms)){
-    dataSet <- readDataset(sel.nms[i])
+    dataSet <- .OmicsStepInput(readDataset(sel.nms[i]), "prefilter")
     int.mat <- dataSet$data.proc
     if(is.null(int.mat)) next
     int.mat <- as.matrix(int.mat); suppressWarnings(storage.mode(int.mat) <- "numeric")
@@ -439,6 +478,7 @@ PrefilterOmicsByType <- function(dataName){
       }
     }
     dataSet$data.proc <- int.mat
+    dataSet <- .OmicsStepDone(dataSet)
     dataSet$filterInfo <- list(n_before = n0.feat, n_after = nrow(int.mat), state = state)
     message("[PrefilterOmicsByType] ", sel.nms[i], " (", .ot, ", ", state, "): ", n0.feat, " -> ", nrow(int.mat))
     RegisterData(dataSet)
@@ -506,7 +546,7 @@ FilterDataMultiOmicsHarmonization <- function(dataName,filterMethod, filterPerce
   if (length(sel.nms) == 0L) { AddErrMsg("No active dataset available to filter."); return(0); }
 
   for(i in 1:length(sel.nms)){
-    dataSet <- readDataset(sel.nms[i])
+    dataSet <- .OmicsStepInput(readDataset(sel.nms[i]), "select")
     # STRUCTURAL FIX: filtering and scaling are sequential and share the SAME source —
     # the in-memory data.proc set by the preceding step. The previous code read the
     # on-disk annotated matrix (ov_qs_read(data.annotated.path)), which the AI
@@ -573,6 +613,7 @@ FilterDataMultiOmicsHarmonization <- function(dataName,filterMethod, filterPerce
       data <- int.mat;
     }
     dataSet$data.proc <- data;
+    dataSet <- .OmicsStepDone(dataSet)
     if(exists("m2m",dataSet)){
       data.norm.taxa <- lapply(dataSet$dataSet$data.annotated.taxa, function(x) {
         if(filterMethod == "variance"){
