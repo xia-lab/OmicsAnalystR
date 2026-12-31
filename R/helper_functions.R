@@ -102,9 +102,7 @@ UpdateFeatureName <-function(dataName, old.nm, new.nm){
 }
 
 SetDimMethod <- function(method){
-  reductionSet<-.get.rdt.set();
-  reductionSet$reductionOpt <- method;
-  .set.rdt.set(reductionSet);
+  SetReductionOpt(method);
 }
 
 
@@ -222,6 +220,11 @@ GetMultiSummary <- function(){
 
 SetReductionOpt <- function(opt){
   reductionSet<-.get.rdt.set();
+  # the current method is one that has a result: a choice made on the page before it is run does not replace it
+  cur <- reductionSet$reductionOpt;
+  if(is.null(reductionSet[[opt]]) && !is.null(cur) && !is.null(reductionSet[[cur]])){
+    return(invisible(NULL));
+  }
   reductionSet$reductionOpt <- opt;
   # Persist the change (was missing, so reductionOpt was never actually stored and
   # downstream views gated on it reported "Dimension reduction results not available").
