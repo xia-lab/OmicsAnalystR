@@ -57,14 +57,13 @@ print(pval.type)
 
   # process inputs
   thresh <- as.numeric(thresh)
-  ref <- make.names(ref)
   analysis.type <- unname(rdtSet$dataSet$meta.types[analysis.var]);
 
   # process metadata table (covariates)
    for(i in c(1:length(var.types))){ # ensure all columns are the right type
     if(var.types[i] == "disc"){
       if(!is.factor(covariates[,i])){
-        covariates[,i] <- factor(make.names(covariates[,i]))
+        covariates[,i] <- factor(covariates[,i])
       }
     } else {
       if("NA" %in% covariates[,i] | any(is.na(covariates[,i]))){
@@ -145,7 +144,7 @@ print(pval.type)
             myargs <- as.list(paste(contrast.cls, "-", ref, sep = ""))
           }
           myargs[["levels"]] <- design
-          contrast.matrix <- do.call(limma::makeContrasts, myargs)
+          contrast.matrix <- do.call(input_data$contrasts, myargs)
           feature_table <- feature_table[, which(colnames(feature_table) %in% rownames(design))]
 
           if (block == "NA") {
@@ -164,7 +163,7 @@ print(pval.type)
           colnames(design_noadj)[1:length(grp.nms)] <- grp.nms
           myargs_noadj <- myargs
           myargs_noadj[["levels"]] <- design_noadj
-          contrast.matrix_noadj <- do.call(limma::makeContrasts, myargs_noadj)
+          contrast.matrix_noadj <- do.call(input_data$contrasts, myargs_noadj)
           fit_noadj <- limma::lmFit(feature_table, design_noadj)
           fit_noadj <- limma::contrasts.fit(fit_noadj, contrast.matrix_noadj)
           fit_noadj <- limma::eBayes(fit_noadj)
@@ -280,7 +279,8 @@ print(pval.type)
         input_data = list(
           feature_table = feature_table,
           covariates = covariates,
-          params = params
+          params = params,
+          contrasts = ContrastsForGroups   # the subprocess has none of this package's functions
         ),
         packages = c("limma", "dplyr", "qs2"),
         timeout = 300,
@@ -1081,10 +1081,10 @@ prepareContrast <-function(dataName,meta0="NA",meta1="NA",anal.type = "ref", par
 
   dataSet$analSet$contrast.type <- anal.type;
   myargs[["levels"]] <- design;
-  contrast.matrix <- do.call(makeContrasts, myargs);
+  contrast.matrix <- do.call(ContrastsForGroups, myargs);
   dataSet$analSet$contrast.matrix <- contrast.matrix;
   myargs[["levels"]] <- design.noadj;
-  contrast.matrix.noadj <- do.call(makeContrasts, myargs);
+  contrast.matrix.noadj <- do.call(ContrastsForGroups, myargs);
   dataSet$analSet$contrast.matrix.noadj <- contrast.matrix.noadj;
   dataSet$de.adj <-  adj.vec;
 

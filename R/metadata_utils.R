@@ -146,7 +146,7 @@ GetUniqueMetaNames <-function(metadata){
         # test NA
         na.inx <- is.na(cls.lbls);
         cls.lbls[na.inx] <- "NA";
-        cls.lbls <- ClearFactorStrings(cls.nm, cls.lbls);
+        cls.nm <- SafeGroupNames(cls.nm); cls.lbls <- ClearFactorStrings(cls.nm, cls.lbls);
         meta.info[[cls.nm]] <- cls.lbls;
       }
     }else{
@@ -168,7 +168,7 @@ GetUniqueMetaNames <-function(metadata){
     sam.inx <- grep("^#NAME", colnames(mydata)[1]);
     if(length(sam.inx) > 0){
       smpl_nm<-mydata[,1];
-      smpl_var<-colnames(mydata[-1]);
+      smpl_var<-SafeGroupNames(colnames(mydata[-1]));
     }else{
       msg.vec <<- "Please make sure you have the label #NAME in your sample data file!";
       return(NULL);
@@ -190,19 +190,15 @@ GetUniqueMetaNames <-function(metadata){
     #Check group label names for spaces and replace with underscore
     meta.info <- data.frame(mydata,check.names=FALSE);
     if(any(grepl("[[:blank:]]", names(meta.info)))){
-      names(meta.info) <- gsub("\\s+","_", names(meta.info));
+      names(meta.info) <- SafeGroupNames(names(meta.info));
       na.msg1 <- c(na.msg1, "Blank spaces in group names are replaced with underscore '_'");
     }
     
   } 
   disc.inx <- GetDiscreteInx(meta.info);
 
-  # keep genuine factor levels verbatim (numeric time points like 0/2/8, or a
-  # HIV- negative marker) — a valid label is left as-is so it stays a real factor
-  # level; only a genuinely invalid value falls back to make.names. NOT X-prefixed.
-  .safeNm <- function(v){ ifelse(grepl("^[A-Za-z0-9][A-Za-z0-9_-]*$", v), v, make.names(v)); }
   if(class(meta.info[,disc.inx]) == "data.frame"){
-    meta.info[,disc.inx] <- apply(meta.info[,disc.inx], 2, function(x){x[x != "NA"] = .safeNm(x[x != "NA"]); return(x)});
+    meta.info[,disc.inx] <- apply(meta.info[,disc.inx], 2, function(x){x[x != "NA"] = SafeGroupNames(x[x != "NA"]); return(x)});
     meta.info[,disc.inx] <- lapply(meta.info[,disc.inx], function(x) factor(x));
   }else{
     # single discrete column: ClearFactorStrings already made this a factor, and
@@ -210,7 +206,7 @@ GetUniqueMetaNames <-function(metadata){
     # string levels, NA-ing every value. Coerce to character first, exactly as the
     # multi-column apply branch above does, so genuine labels are kept verbatim.
     x <- as.character(meta.info[,disc.inx]);
-    x[x != "NA"] = .safeNm(x[x != "NA"])
+    x[x != "NA"] = SafeGroupNames(x[x != "NA"])
     x <- factor(x);
     meta.info[,disc.inx] <- x;
   }
@@ -558,6 +554,7 @@ DeleteMetaCol <- function(metaCol){
 }
 
 UpdateMetaName <-  function(oldvec,newvec){
+  newvec <- SafeGroupNames(newvec);
   rdtSet <- .get.rdt.set();
   idx <- which(colnames(rdtSet$dataSet$meta.info)==oldvec)
   if(length(idx)==1){

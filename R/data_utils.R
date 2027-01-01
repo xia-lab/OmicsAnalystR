@@ -595,6 +595,8 @@ ReadMetaData <- function(metafilename){
     # are sample names identical to data$orig
     # order samples in same way as in abundance table
     smpl.nms <- metadata[,1];
+    colnames(metadata)[-1] <- SafeGroupNames(colnames(metadata)[-1]);
+    metadata[-1] <- lapply(metadata[-1], SafeGroupNames);
     smpl.var <- colnames(metadata)[-1];  
     sel.nms <- names(mdata.all)
 
